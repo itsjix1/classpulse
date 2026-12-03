@@ -9,7 +9,7 @@ Quick attendance and classroom notes for teachers. ClassPulse uses Supabase Auth
 3. Copy `.env.example` to `.env.local` and enter your Supabase project URL and anon key.
 4. Run `npm run dev`, then open `http://localhost:3000`.
 
-The app redirects unauthenticated users to the sign-in/create-account screen. Configure Supabase Authentication email confirmation and add `http://localhost:3000/auth/callback` to the allowed redirect URLs. For deployment, set `NEXT_PUBLIC_SITE_URL` and add the matching production callback URL.
+Visitors can use ClassPulse without an account; their workspace and queued changes are kept in this browser. Use “Sign in to save data” to create an account or sign in. On successful authentication, queued guest changes are moved into the account queue and synced to Supabase automatically. Configure Supabase Authentication email confirmation and add `http://localhost:3000/auth/callback` to the allowed redirect URLs. For deployment, set `NEXT_PUBLIC_SITE_URL` and add the matching production callback URL.
 
 ## Supabase database
 
@@ -17,7 +17,7 @@ The app redirects unauthenticated users to the sign-in/create-account screen. Co
 2. From this project folder, link your project with `supabase link --project-ref YOUR_PROJECT_REF`.
 3. Apply both SQL migrations using `supabase db push` (or run both migration files in order in the Supabase SQL editor).
 4. Copy the project URL and anon key from **Project Settings → API** into `.env.local`.
-5. Start the app and create an account. The Auth trigger creates a free teacher profile automatically.
+5. Start the app and create an account. The Auth trigger creates a free teacher profile automatically. Google sign-in can be enabled later by activating Google in Supabase Authentication providers; the button is already wired.
 6. To load sample records, update the `demo_teacher` UUID in `supabase/seed.sql` to your new user's Auth UUID, then run the seed in the SQL editor.
 
 The migrations enable RLS on every application table. Teachers can manage their own class data. An admin can read data only for teachers whose profiles share the same non-null `organization_id`; admins cannot modify a teacher's rows through the admin read policy. Assign organizations and admin roles only through a trusted server or the Supabase dashboard, never from a public client. The profile update grant deliberately excludes `role`, `plan_tier`, and `organization_id`.

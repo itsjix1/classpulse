@@ -1,0 +1,5 @@
+'use client';
+import { useEffect,useState } from 'react';
+import { Activity } from 'lucide-react';
+import { messages,type Locale } from '@/lib/i18n';
+export default function NotFound(){const [locale,setLocale]=useState<Locale>('en');useEffect(()=>{const stored=localStorage.getItem('classpulse-locale');const selected=stored==='ar'?'ar':'en';setLocale(selected);document.documentElement.lang=selected;document.documentElement.dir=selected==='ar'?'rtl':'ltr'},[]);const text=messages[locale];return <main className="auth-page"><section className="auth-card"><span className="brand-mark"><Activity size={22}/></span><p className="auth-eyebrow">ClassPulse</p><h1>{text.pageNotFound}</h1><a className="primary-button auth-submit" href="/">{text.backDashboard}</a><button className="auth-guest-link" type="button" onClick={()=>{const next:Locale=locale==='ar'?'en':'ar';setLocale(next);localStorage.setItem('classpulse-locale',next);document.documentElement.lang=next;document.documentElement.dir=next==='ar'?'rtl':'ltr'}}>{locale==='ar'?text.english:text.arabic}</button></section></main>}

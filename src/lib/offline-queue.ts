@@ -9,6 +9,22 @@ const activeFlushes=new Map<string,Promise<{sent:number;pending:number;error:str
 export function readQueue(userId:string):PendingChange[]{try{return JSON.parse(localStorage.getItem(keyFor(userId))||'[]') as PendingChange[]}catch{return []}}
 export function enqueue<T extends keyof Tables>(userId:string,change:{table:T;row:Tables[T]['Insert']}):PendingChange[]{const queue=readQueue(userId);const incoming={...change,id:crypto.randomUUID(),queuedAt:new Date().toISOString()} as PendingChange;const identity=incoming.table==='attendance_logs'&&'session_id' in incoming.row?`${incoming.table}:${incoming.row.session_id}:${incoming.row.student_id}`:`${incoming.table}:${'id' in incoming.row?incoming.row.id:incoming.id}`;const existing=queue.findIndex(item=>{const key=item.table==='attendance_logs'&&'session_id' in item.row?`${item.table}:${item.row.session_id}:${item.row.student_id}`:`${item.table}:${'id' in item.row?item.row.id:item.id}`;return key===identity});if(existing>=0)queue[existing]=incoming;else queue.push(incoming);localStorage.setItem(keyFor(userId),JSON.stringify(queue));return queue}
 export function queueLength(userId:string):number{return readQueue(userId).length}
+export function migrateGuestQueue(userId:string):number{
+  const guest=readQueue('guest');
+  if(!guest.length)return 0;
+  const destination=readQueue(userId);
+  for(const item of guest){
+    let migrated:PendingChange=item;
+    if(item.table==='classes')migrated={...item,row:{...item.row,teacher_id:userId}};
+    if(item.table==='behavior_tags')migrated={...item,row:{...item.row,teacher_id:userId}};
+    const identity=migrated.table==='attendance_logs'&&'session_id' in migrated.row?`${migrated.table}:${migrated.row.session_id}:${migrated.row.student_id}`:`${migrated.table}:${'id' in migrated.row?migrated.row.id:migrated.id}`;
+    const index=destination.findIndex(existing=>{const key=existing.table==='attendance_logs'&&'session_id' in existing.row?`${existing.table}:${existing.row.session_id}:${existing.row.student_id}`:`${existing.table}:${'id' in existing.row?existing.row.id:existing.id}`;return key===identity});
+    if(index>=0)destination[index]=migrated;else destination.push(migrated);
+  }
+  localStorage.setItem(keyFor(userId),JSON.stringify(destination));
+  localStorage.removeItem(keyFor('guest'));
+  return guest.length;
+}
 
 async function sendChange(client:SupabaseClient<Database>,change:PendingChange):Promise<void>{
   switch(change.table){
