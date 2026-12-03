@@ -1,0 +1,10 @@
+{
+  "name": "ClassPulse — Quick Attendance",
+  "short_name": "ClassPulse",
+  "description": "Quick attendance and classroom notes.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#faf9fc",
+  "theme_color": "#5a54db",
+  "icons": [{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}

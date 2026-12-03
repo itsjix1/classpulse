@@ -1,0 +1,4 @@
+import { z } from 'zod';
+export const classSchema=z.object({title:z.string().trim().min(1).max(120),subject:z.string().trim().max(100).default(''),grade_level:z.string().trim().max(50).default(''),academic_year:z.string().trim().max(20).default(''),schedule_label:z.string().trim().max(120).default('')});
+export const studentImportSchema=z.array(z.string().trim().min(1).max(160)).min(1).max(500);
+export function parseStudentLines(input:string){const names=input.split(/\r?\n|,/).map(value=>value.trim()).filter(Boolean);const parsed=studentImportSchema.safeParse(names);if(!parsed.success)return {ok:false as const,error:'Enter between 1 and 500 student names.'};const seen=new Set<string>();const unique=parsed.data.filter(name=>{const key=name.toLocaleLowerCase();if(seen.has(key))return false;seen.add(key);return true});return {ok:true as const,names:unique,duplicates:parsed.data.length-unique.length}}
