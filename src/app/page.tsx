@@ -4,7 +4,8 @@ import { Activity, ArrowLeft, ArrowRight, ArrowUpRight, Bell, BookOpen, Calendar
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 import { enqueue, enqueueBehaviorTagDelete, flushQueue, migrateGuestQueue, queueLength } from '@/lib/offline-queue';
 import { loadWorkspace, localDate, readWorkspaceCache, saveWorkspaceCache } from '@/lib/classpulse-data';
-import { calculateAttendanceRate, recordsInSessions, upsertAttendance, withAttendanceStats } from '@/lib/attendance';
+import { calculateAttendanceRate, recordsInSessions, upsertAttendance, withAttendanceStats, withClassAttendance } from '@/lib/attendance';
+import { workspaceCacheOwner } from '@/lib/workspace-owner';
 import { isValidGradeLevel, isValidLateMinutes, isValidSeatNumber, MAX_LATE_MINUTES, MAX_SEAT_NUMBER, parseStudentLines } from '@/lib/validators';
 import { canAddClass, canAddStudents } from '@/lib/plan-limits';
 import { messages, type Locale, type MessageKey } from '@/lib/i18n';
@@ -23,8 +24,8 @@ function escapeHtml(value:string){return value.replace(/[&<>"']/g,char=>({'&':'&
 
 export default function Home(){
  const [locale,setLocale]=useState<Locale>('en');const [tab,setTab]=useState('dashboard');const [user,setUser]=useState<User|null>(null);const [profile,setProfile]=useState<{full_name:string;role:'teacher'|'admin';preferred_locale:'ar'|'en';school_name:string|null;plan_tier:'free'|'pro'|'school'}|null>(null);const [ready,setReady]=useState(false);
- const [classes,setClasses]=useState<ClassRoom[]>([]);const [studentRows,setStudents]=useState<Student[]>([]);const [sessions,setSessions]=useState<DatabaseSession[]>([]);const [attendance,setAttendance]=useState<AttendanceRecord[]>([]);const [tags,setTags]=useState<BehaviorTag[]>([]);const [notes,setNotes]=useState<StudentNote[]>([]);
- const sessionIds=useMemo(()=>sessions.map(item=>item.id),[sessions]);const students=useMemo(()=>withAttendanceStats(studentRows,attendance,sessionIds),[studentRows,attendance,sessionIds]);
+ const [classRows,setClasses]=useState<ClassRoom[]>([]);const [studentRows,setStudents]=useState<Student[]>([]);const [sessions,setSessions]=useState<DatabaseSession[]>([]);const [attendance,setAttendance]=useState<AttendanceRecord[]>([]);const [tags,setTags]=useState<BehaviorTag[]>([]);const [notes,setNotes]=useState<StudentNote[]>([]);
+ const sessionIds=useMemo(()=>sessions.map(item=>item.id),[sessions]);const students=useMemo(()=>withAttendanceStats(studentRows,attendance,sessionIds),[studentRows,attendance,sessionIds]);const classes=useMemo(()=>withClassAttendance(classRows,attendance,sessions),[classRows,attendance,sessions]);
  const [selectedClassId,setSelectedClassId]=useState('');const [sessionId,setSessionId]=useState('');const [session,setSession]=useState(false);const [mode,setMode]=useState<'list'|'seating'>('list');const [query,setQuery]=useState('');const [activeStudentId,setActiveStudentId]=useState('');const [tagTargetId,setTagTargetId]=useState('');const [sync,setSync]=useState<SyncState>('syncing');const [pending,setPending]=useState(0);const [online,setOnline]=useState(true);const [toast,setToast]=useState('');const [classModal,setClassModal]=useState(false);const [editingClassId,setEditingClassId]=useState('');const [studentModal,setStudentModal]=useState(false);const [studentLines,setStudentLines]=useState('');const [classForm,setClassForm]=useState({title:'',subject:'',grade_level:'',academic_year:'2026–2027',schedule_label:''});const [profileForm,setProfileForm]=useState({full_name:'',school_name:''});const [copied,setCopied]=useState(false);const [sessionNotes,setSessionNotes]=useState('');
  const rtl=locale==='ar';const t=(key:MessageKey)=>messages[locale][key];const selectedClass=classes.find(room=>room.id===selectedClassId);const classStudents=students.filter(student=>student.classId===selectedClassId);const tagTargetStudent=classStudents.find(student=>student.id===tagTargetId)??classStudents[0]??null;const activeStudent=students.find(student=>student.id===activeStudentId)??null;const readOnly=profile?.role==='admin'&&selectedClass?.teacherId!==user?.id;
  const nav=[{id:'dashboard',label:t('dashboard'),icon:LayoutDashboard},{id:'classes',label:t('classes'),icon:BookOpen},{id:'reports',label:t('reports'),icon:FileBarChart2},{id:'settings',label:t('settings'),icon:Settings}];
@@ -52,7 +53,8 @@ export default function Home(){
   return()=>{alive=false;subscription?.unsubscribe()};
  },[applyWorkspace,notify]);
 
- useEffect(()=>{if(user)saveWorkspaceCache(user.id,currentWorkspace())},[user,currentWorkspace]);
+ // Save after every committed change, so the snapshot includes it, and again when the page is hidden or closed.
+ useEffect(()=>{const owner=workspaceCacheOwner(user?.id,ready,GUEST_ID);if(!owner)return;const save=()=>saveWorkspaceCache(owner,currentWorkspace());const saveIfHidden=()=>{if(document.visibilityState==='hidden')save()};save();window.addEventListener('pagehide',save);document.addEventListener('visibilitychange',saveIfHidden);return()=>{window.removeEventListener('pagehide',save);document.removeEventListener('visibilitychange',saveIfHidden)}},[user,ready,currentWorkspace]);
  const refreshPending=useCallback(()=>{setPending(queueLength(user?.id??GUEST_ID))},[user]);
  const syncNow=useCallback(async()=>{
   if(!user){setSync(navigator.onLine?'guest':'offline');refreshPending();return}if(!navigator.onLine){setSync('offline');refreshPending();return}
@@ -61,7 +63,7 @@ export default function Home(){
   if(result.error)notify(t('syncRetry'));
  },[notify,refreshPending,user]);
  useEffect(()=>{const onlineHandler=()=>{setOnline(true);if(user)void syncNow();else setSync('guest')};const offlineHandler=()=>{setOnline(false);setSync('offline')};window.addEventListener('online',onlineHandler);window.addEventListener('offline',offlineHandler);const interval=window.setInterval(()=>{if(user&&navigator.onLine&&queueLength(user.id)>0)void syncNow()},15000);setOnline(navigator.onLine);void syncNow();return()=>{window.removeEventListener('online',onlineHandler);window.removeEventListener('offline',offlineHandler);window.clearInterval(interval)}},[syncNow,user]);
- const persist=useCallback(async<T extends keyof Tables>(table:T,row:Tables[T]['Insert'],syncImmediately=true)=>{const owner=user?.id??GUEST_ID;enqueue(owner,{table,row});refreshPending();setSync(user?(navigator.onLine?'syncing':'offline'):(navigator.onLine?'guest':'offline'));saveWorkspaceCache(owner,currentWorkspace());if(user&&syncImmediately&&navigator.onLine)await syncNow()},[currentWorkspace,refreshPending,syncNow,user]);
+ const persist=useCallback(async<T extends keyof Tables>(table:T,row:Tables[T]['Insert'],syncImmediately=true)=>{const owner=user?.id??GUEST_ID;enqueue(owner,{table,row});refreshPending();setSync(user?(navigator.onLine?'syncing':'offline'):(navigator.onLine?'guest':'offline'));if(user&&syncImmediately&&navigator.onLine)await syncNow()},[refreshPending,syncNow,user]);
 
  const today=localDate();const todaySession=sessions.find(item=>item.classId===selectedClassId&&item.date===today);const present=classStudents.filter(student=>student.status==='present').length;const filtered=useMemo(()=>classStudents.filter(student=>student.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())||student.code.toLocaleLowerCase().includes(query.toLocaleLowerCase())),[classStudents,query]);
  const openClass=(room:ClassRoom)=>{setSelectedClassId(room.id);setTagTargetId(students.find(student=>student.classId===room.id)?.id??'');setSessionId(sessions.find(item=>item.classId===room.id&&item.date===today)?.id??'');setSession(false);setTab('class')};

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { calculateAttendanceRate, summarizeByStudent, upsertAttendance, withAttendanceStats } from './attendance';
-import type { AttendanceRecord, AttendanceStatus, Student } from './types';
+import { calculateAttendanceRate, summarizeByStudent, upsertAttendance, withAttendanceStats, withClassAttendance } from './attendance';
+import type { AttendanceRecord, AttendanceStatus, ClassRoom, Student } from './types';
 
 const records=(studentId:string,statuses:AttendanceStatus[]):AttendanceRecord[]=>statuses.map((status,index)=>({sessionId:`s${index+1}`,studentId,status}));
+const room=(id:string,attendance=100):ClassRoom=>({id,teacherId:'t1',name:id,subject:'',grade:'',academicYear:'',time:'',count:0,color:'violet',icon:'',attendance,next:false,archivedAt:null});
 const student=(id:string):Student=>({id,classId:'c1',name:id,initials:id.slice(0,2).toUpperCase(),code:'',row:1,col:1,status:'present',lateMinutes:null,note:'',tag:null,color:'#fff',rate:100,lateCount:0,absentCount:0});
 
 describe('calculateAttendanceRate',()=>{
@@ -57,5 +58,32 @@ describe('upsertAttendance',()=>{
   all=upsertAttendance(all,{sessionId:'s1',studentId:'a',status:'absent'});
   expect(all).toEqual([{sessionId:'s1',studentId:'a',status:'absent'}]);
   expect(calculateAttendanceRate(all)).toBe(0);
+ });
+});
+
+describe('withClassAttendance',()=>{
+ const sessions=[{id:'s1',classId:'c1'},{id:'s2',classId:'c1'},{id:'s3',classId:'c2'}];
+ it('replaces the rate stored when the class was created with one from its records',()=>{
+  const [c1]=withClassAttendance([room('c1',100)],[{sessionId:'s1',studentId:'a',status:'present'},{sessionId:'s1',studentId:'b',status:'absent'},{sessionId:'s2',studentId:'a',status:'late'},{sessionId:'s2',studentId:'b',status:'excused'}],sessions);
+  expect(c1.attendance).toBe(50);
+ });
+ it('only counts records from that class\'s sessions',()=>{
+  const [c1,c2]=withClassAttendance([room('c1'),room('c2')],[{sessionId:'s1',studentId:'a',status:'present'},{sessionId:'s3',studentId:'b',status:'absent'}],sessions);
+  expect(c1.attendance).toBe(100);
+  expect(c2.attendance).toBe(0);
+ });
+ it('ignores records whose session is not loaded',()=>{
+  const [c1]=withClassAttendance([room('c1')],[{sessionId:'gone',studentId:'a',status:'absent'}],sessions);
+  expect(c1.attendance).toBe(100);
+ });
+ it('gives a class with no records the 100% default, whatever was stored',()=>{
+  const [c1]=withClassAttendance([room('c1',37)],[],sessions);
+  expect(c1.attendance).toBe(100);
+ });
+ it('updates when a status changes',()=>{
+  let all:AttendanceRecord[]=[{sessionId:'s1',studentId:'a',status:'present'}];
+  expect(withClassAttendance([room('c1')],all,sessions)[0].attendance).toBe(100);
+  all=upsertAttendance(all,{sessionId:'s1',studentId:'a',status:'absent'});
+  expect(withClassAttendance([room('c1')],all,sessions)[0].attendance).toBe(0);
  });
 });

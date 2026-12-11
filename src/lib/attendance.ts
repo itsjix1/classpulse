@@ -1,4 +1,4 @@
-import type { AttendanceRecord, AttendanceStatus, Student } from '@/lib/types';
+import type { AttendanceRecord, AttendanceStatus, ClassRoom, DatabaseSession, Student } from '@/lib/types';
 
 export type AttendanceSummary={rate:number;lateCount:number;absentCount:number};
 
@@ -19,3 +19,6 @@ export function withAttendanceStats(students:readonly Student[],records:readonly
 
 // One record per session and student: a later status replaces the earlier one.
 export function upsertAttendance(records:readonly AttendanceRecord[],next:AttendanceRecord):AttendanceRecord[]{return [...records.filter(record=>!(record.sessionId===next.sessionId&&record.studentId===next.studentId)),next]}
+
+// Class attendance from the records of that class's sessions, using the same rule as the overall and per-student rates.
+export function withClassAttendance(classes:readonly ClassRoom[],records:readonly AttendanceRecord[],sessions:readonly Pick<DatabaseSession,'id'|'classId'>[]):ClassRoom[]{const classOfSession=new Map(sessions.map(session=>[session.id,session.classId]));const byClass=new Map<string,AttendanceRecord[]>();for(const record of records){const classId=classOfSession.get(record.sessionId);if(classId===undefined)continue;const list=byClass.get(classId)??[];list.push(record);byClass.set(classId,list)}return classes.map(room=>({...room,attendance:calculateAttendanceRate(byClass.get(room.id)??[])}))}
