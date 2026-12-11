@@ -17,8 +17,3 @@ npm-debug.log*
 
 # deployment
 .vercel
-
-# local agent/tooling files
-AGENTS.md
-CLAUDE.md
-.claude/
